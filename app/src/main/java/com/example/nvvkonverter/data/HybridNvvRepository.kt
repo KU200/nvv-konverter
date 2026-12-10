@@ -17,9 +17,23 @@ class HybridNvvRepository(
     ): ConversionResult {
         val trimmed = input.trim()
         if (trimmed.isEmpty()) {
-            return ConversionResult.Error("Bitte gib ein Verb, eine Nomen-Verb-Verbindung oder einen Satz ein.")
+            return ConversionResult.Error("Bitte gib ein deutsches Verb, eine Nomen-Verb-Verbindung oder einen Satz ein.")
         }
 
+        // 1. Prüfung auf nicht-deutsche Buchstaben (z. B. Kyrillisch, Arabisch) oder reine Zahlen/Symbole
+        val hasForeignLetters = trimmed.any { ch ->
+            ch.isLetter() && ch !in 'A'..'Z' && ch !in 'a'..'z' && ch !in "äöüÄÖÜß"
+        }
+        val hasGermanLetter = trimmed.any { ch ->
+            ch in 'A'..'Z' || ch in 'a'..'z' || ch in "äöüÄÖÜß"
+        }
+        if (hasForeignLetters || !hasGermanLetter) {
+            return ConversionResult.Error(
+                "Ungültige Eingabe: Bitte gib nur deutschen Text ein (keine fremden Alphabete und keine reinen Zahlen/Symbole)."
+            )
+        }
+
+        // 2. Kurze Eingaben (1–4 Wörter) zuerst in der Offline-Datenbank suchen
         val wordCount = trimmed.split(Regex("\\s+")).size
         if (wordCount <= 4) {
             val matches = localDataSource.searchShortInput(trimmed, direction)
@@ -42,6 +56,7 @@ class HybridNvvRepository(
             }
         }
 
+        // 3. On-Device-KI prüfen; wenn nicht verfügbar, Einzelwörter sauber von ganzen Sätzen trennen
         return when (onDeviceService.checkAvailability()) {
             NanoStatus.Available -> {
                 try {
@@ -62,10 +77,18 @@ class HybridNvvRepository(
             NanoStatus.Downloading -> ConversionResult.Error(
                 "Gemini Nano wird gerade heruntergeladen. Bitte einen Moment Geduld."
             )
-            NanoStatus.Unavailable -> ConversionResult.PaywallRequired(
-                input = trimmed,
-                reason = "Die Cloud-KI für freie Sätze ist noch in Planung. Schreib mir gerne an denyskorolenko91@gmail.com, wenn du dir diese Funktion wünschst!"
-            )
+            NanoStatus.Unavailable -> {
+                if (wordCount < 3) {
+                    ConversionResult.Error(
+                        "„$trimmed“ wurde im Offline-Wörterbuch nicht gefunden. Gib ein bekanntes Verb (z. B. „entscheiden“) oder einen ganzen deutschen Satz (ab 3 Wörtern) ein."
+                    )
+                } else {
+                    ConversionResult.PaywallRequired(
+                        input = trimmed,
+                        reason = "Die Cloud-KI für freie deutsche Sätze ist noch in Planung. Schreib mir gerne an denyskorolenko91@gmail.com, wenn du dir diese Funktion wünschst!"
+                    )
+                }
+            }
         }
     }
 }
