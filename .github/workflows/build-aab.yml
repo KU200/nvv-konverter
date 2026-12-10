@@ -15,7 +15,7 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '8.13'
+          gradle-version: '8.14.3'
       - name: Decode Keystore if present
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
