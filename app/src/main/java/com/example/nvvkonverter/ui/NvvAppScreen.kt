@@ -7,15 +7,22 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -70,7 +77,13 @@ fun NvvAppScreen(vm: MainViewModel = viewModel()) {
             }
         }
     ) { padding ->
-        Box(modifier = Modifier.padding(padding).fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .padding(padding)
+                .consumeWindowInsets(padding)
+                .imePadding()
+                .fillMaxSize()
+        ) {
             when (state.selectedTab) {
                 0 -> ConverterTab(state = state, vm = vm)
                 1 -> DictionaryTab(state = state, vm = vm)
@@ -141,9 +154,19 @@ fun NvvAppScreen(vm: MainViewModel = viewModel()) {
 
 @Composable
 private fun ConverterTab(state: MainUiState, vm: MainViewModel) {
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+
+    fun submitSearch() {
+        keyboardController?.hide()
+        focusManager.clearFocus()
+        vm.convert()
+    }
+
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
             NanoStatusBanner(
@@ -160,41 +183,57 @@ private fun ConverterTab(state: MainUiState, vm: MainViewModel) {
                 label = { Text("Verb, NVV oder Satz eingeben") },
                 placeholder = { Text("z. B. entscheiden, Kritik üben, ...") },
                 modifier = Modifier.fillMaxWidth(),
-                minLines = 2,
-                maxLines = 4
+                minLines = 1,
+                maxLines = 3,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
+                trailingIcon = {
+                    if (state.inputText.isNotEmpty()) {
+                        TextButton(onClick = { vm.onInputChange("") }) {
+                            Text("✕")
+                        }
+                    }
+                }
             )
         }
 
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 SuggestionChip(
-                    onClick = { vm.onInputChange("entscheiden"); vm.convert() },
-                    label = { Text("entscheiden") }
+                    onClick = { vm.onInputChange("entscheiden"); submitSearch() },
+                    label = { Text("entscheiden", maxLines = 1) }
                 )
                 SuggestionChip(
-                    onClick = { vm.onInputChange("Kritik üben"); vm.convert() },
-                    label = { Text("Kritik üben") }
+                    onClick = { vm.onInputChange("Kritik üben"); submitSearch() },
+                    label = { Text("Kritik üben", maxLines = 1) }
                 )
                 SuggestionChip(
                     onClick = {
                         vm.onInputChange("Wir entscheiden heute über das neue Projekt.")
-                        vm.convert()
+                        submitSearch()
                     },
-                    label = { Text("Ganzer Satz 🔒") }
+                    label = { Text("Ganzer Satz 🔒", maxLines = 1) }
                 )
             }
         }
 
         item {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 ConversionDirection.entries.forEach { dir ->
                     FilterChip(
                         selected = state.direction == dir,
                         onClick = { vm.onDirectionChange(dir) },
-                        label = { Text(dir.label) }
+                        label = { Text(dir.label, maxLines = 1) }
                     )
                 }
             }
@@ -202,7 +241,7 @@ private fun ConverterTab(state: MainUiState, vm: MainViewModel) {
 
         item {
             Button(
-                onClick = { vm.convert() },
+                onClick = { submitSearch() },
                 enabled = !state.isLoading && state.inputText.isNotBlank(),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -226,13 +265,21 @@ private fun ConverterTab(state: MainUiState, vm: MainViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OutlinedButton(
-                    onClick = { vm.openLockedDialog("Cloud-KI Satzanalyse") },
+                    onClick = {
+                        keyboardController?.hide()
+                        focusManager.clearFocus()
+                        vm.openLockedDialog("Cloud-KI Satzanalyse")
+                    },
                     modifier = Modifier.weight(1f)
                 ) {
                     Text("🔒 Cloud-KI", maxLines = 1)
                 }
                 OutlinedButton(
-                    onClick = { vm.openLockedDialog("Grammatik-Erklärung & Stil") },
+                    onClick = {
+                        keyboardController?.hide()
+                        focusManager.clearFocus()
+                        vm.openLockedDialog("Grammatik-Erklärung & Stil")
+                    },
                     modifier = Modifier.weight(1f)
                 ) {
                     Text("🔒 Erklärung", maxLines = 1)
@@ -298,13 +345,30 @@ private fun ConverterTab(state: MainUiState, vm: MainViewModel) {
 
 @Composable
 private fun DictionaryTab(state: MainUiState, vm: MainViewModel) {
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         OutlinedTextField(
             value = state.dictionaryFilter,
             onValueChange = { vm.onDictionaryFilterChange(it) },
             label = { Text("Wörterbuch durchsuchen (Verb oder Nomen)...") },
             modifier = Modifier.fillMaxWidth(),
-            singleLine = true
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(
+                onSearch = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                }
+            ),
+            trailingIcon = {
+                if (state.dictionaryFilter.isNotEmpty()) {
+                    TextButton(onClick = { vm.onDictionaryFilterChange("") }) {
+                        Text("✕")
+                    }
+                }
+            }
         )
         Spacer(Modifier.height(12.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
